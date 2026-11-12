@@ -1,4 +1,4 @@
 {
   "compilerOptions": {"target":"ES2022","lib":["DOM","ES2022"],"jsx":"react-jsx","module":"ESNext","moduleResolution":"Bundler","strict":true,"skipLibCheck":true,"noEmit":true,"allowImportingTsExtensions":true},
-  "include": ["resources/js/**/*.ts", "resources/js/**/*.tsx"]
+  "include": ["resources/js/**/*.ts", "resources/js/**/*.tsx", "resources/server/rules.ts"]
 }

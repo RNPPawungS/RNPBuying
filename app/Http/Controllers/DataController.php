@@ -1,47 +1,100 @@
 <?php
+
 namespace App\Http\Controllers;
 
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Process;
 
 class DataController extends Controller
 {
-    const COLLECTIONS=['requests','quotes','tasks','warehouse','versions','exchangeRates'];
-    private function empty():array { return ['requests'=>[],'quotes'=>[],'tasks'=>[],'warehouse'=>[],'versions'=>[],'exchangeRates'=>[],'audit'=>[]]; }
-    private function clean($value):array { $source=is_array($value)?$value:[]; $out=[]; foreach(self::COLLECTIONS as $k)$out[$k]=isset($source[$k])&&is_array($source[$k])?$source[$k]:[]; return $out; }
-    public function show(Request $r) {
-        $row=DB::table('app_state')->where('id',1)->first();
-        if(!$row)return response()->json(['data'=>$this->empty(),'revision'=>0,'empty'=>true])->header('Cache-Control','private, no-store');
-        $payload=$this->visible($this->clean(json_decode($row->payload,true)), $r->user());
-        $payload['audit']=DB::table('audit_records')->orderByDesc('id')->limit(500)->get()->map(fn($x)=>['id'=>$x->id,'ref'=>$x->ref,'entityType'=>$x->entity_type,'action'=>$x->action,'details'=>$x->details,'actor'=>$x->actor,'actorRole'=>$x->actor_role,'createdAt'=>$x->created_at])->all();
-        return response()->json(['data'=>$payload,'revision'=>(int)$row->revision,'updatedAt'=>$row->updated_at,'empty'=>false])->header('Cache-Control','private, no-store');
+    public function show(Request $request): JsonResponse
+    {
+        return DB::transaction(function () use ($request) {
+            $row = DB::table('app_state')->where('id', 1)->sharedLock()->first();
+            $result = $this->evaluate($request, $row);
+            $data = $result->body->data;
+            $data->audit = DB::table('audit_records')->orderByDesc('id')->limit(500)
+                ->get(['id','ref','entity_type as entityType','action','details','actor','actor_role as actorRole','created_at as createdAt']);
+            return response()->json(['data'=>$data, 'revision'=>(int) ($row->revision ?? 0),
+                'empty'=>$row === null, 'updatedAt'=>$row->updated_at ?? null])->header('Cache-Control', 'private, no-store');
+        });
     }
-    public function update(Request $r) {
-        $incoming=$this->clean($r->json()->all()); foreach(self::COLLECTIONS as $k)if(!is_array($r->json($k)))return response()->json(['error'=>'Invalid application data'],422);
-        $expected=(int)$r->header('X-App-Revision',-1); if($expected<0)return response()->json(['error'=>'A valid data revision is required.'],428);
-        return DB::transaction(function()use($r,$incoming,$expected){
-            $row=DB::table('app_state')->where('id',1)->lockForUpdate()->first(); $current=$row?(int)$row->revision:0;
-            if($expected!==$current)return response()->json(['error'=>'Another user updated the workspace. Refresh before making more changes.','revision'=>$current],409);
-            $before=$row?$this->clean(json_decode($row->payload,true)):$this->clean([]); $after=$this->mergeForRole($before,$incoming,$r->user()); $next=$current+1;
-            if($row){DB::table('app_state_backups')->insert(['payload'=>json_encode($before),'revision'=>$current,'created_at'=>now(),'created_by'=>$r->user()->email]); DB::table('app_state_backups')->whereNotIn('id',DB::table('app_state_backups')->orderByDesc('id')->limit(100)->pluck('id'))->delete(); DB::table('app_state')->where('id',1)->update(['payload'=>json_encode($after),'revision'=>$next,'updated_at'=>now(),'updated_by'=>$r->user()->email]);}
-            else DB::table('app_state')->insert(['id'=>1,'payload'=>json_encode($after),'revision'=>1,'updated_at'=>now(),'updated_by'=>$r->user()->email]);
-            $this->recordChanges($before,$after,$r); return ['ok'=>true,'revision'=>$next,'updatedAt'=>now()->toIso8601String()];
-        },3);
+
+    public function intake(Request $request): JsonResponse { return $this->save($request); }
+    public function archive(Request $request): JsonResponse { return $this->save($request); }
+    public function update(Request $request): JsonResponse { return $this->save($request); }
+
+    private function save(Request $request): JsonResponse
+    {
+        $expected = $request->header('X-App-Revision');
+        if (!$request->isMethod('POST') && (!is_string($expected) || !ctype_digit($expected)
+            || ($request->isMethod('PATCH') && (int)$expected < 1))) {
+            return response()->json(['error'=>'A valid data revision is required.'], 428);
+        }
+        return DB::transaction(function () use ($request, $expected) {
+            // The row lock also coordinates with the existing shipment endpoint.
+            // The transaction-scoped lock serializes the very first insert.
+            DB::select('select pg_advisory_xact_lock(72410, 1)');
+            $row = DB::table('app_state')->where('id', 1)->lockForUpdate()->first();
+            $revision = (int) ($row->revision ?? 0);
+            if (!$request->isMethod('POST') && (int)$expected !== $revision) {
+                return response()->json(['error'=>'Another user updated the workspace. Refresh before saving.', 'revision'=>$revision], 409);
+            }
+            $result = $this->evaluate($request, $row);
+            if (isset($result->error)) return response()->json(['error'=>$result->error], $result->status);
+            if (isset($result->state)) {
+                $now = now();
+                $email = $request->user()->email;
+                if ($row) {
+                    DB::table('app_state_backups')->insert(['revision'=>$revision, 'payload'=>$row->payload, 'created_at'=>$now, 'created_by'=>$email]);
+                    DB::table('app_state_backups')->whereNotIn('id', DB::table('app_state_backups')->select('id')->orderByDesc('id')->limit(100))->delete();
+                }
+                DB::table('app_state')->updateOrInsert(['id'=>1], ['payload'=>json_encode($result->state, JSON_THROW_ON_ERROR),
+                    'revision'=>++$revision, 'updated_at'=>$now, 'updated_by'=>$email]);
+                foreach (array_chunk($result->audit, 250) as $chunk) {
+                    DB::table('audit_records')->insert(array_map(fn ($item) => [
+                        'ref'=>(string)$item->ref, 'entity_type'=>$item->entityType, 'action'=>$item->action, 'details'=>$item->details,
+                        'actor'=>$request->user()->workflow_name ?? $request->user()->name, 'actor_role'=>$request->user()->role, 'created_at'=>$now,
+                    ], $chunk));
+                }
+                $result->body->updatedAt = $now->toIso8601String();
+                $result->body->auditCount = count($result->audit);
+            }
+            $result->body->revision = $revision;
+            return response()->json($result->body);
+        }, 3);
     }
-    private function visible(array $p,$u):array {
-        if(in_array($u->role,['Admin','Marketing','Executive','KAM'],true))return $p;
-        $e=$this->clean([]); $e['tasks']=array_values(array_filter($p['tasks'],fn($x)=>($x['role']??'')===$u->role));
-        if($u->role==='Sales')$e['requests']=array_values(array_filter($p['requests'],fn($x)=>($x['sales']??'')===$u->name));
-        elseif($u->role==='LS')$e['requests']=$p['requests']; elseif($u->role==='Head KAM'){$e['requests']=$p['requests'];$e['quotes']=$p['quotes'];}
-        elseif($u->role==='FA')$e['quotes']=$p['quotes']; elseif($u->role==='OPT'){$e['warehouse']=$p['warehouse'];$e['quotes']=$p['quotes'];} return $e;
+
+    private function evaluate(Request $request, ?object $row): object
+    {
+        $user = $request->user();
+        $directory = base_path('bootstrap/workspace');
+        $command = [trim(file_get_contents($directory.'/node-path')), $directory.'/rules.mjs'];
+        $input = json_encode([
+            'method'=>$request->method(), 'previous'=>$row ? json_decode($row->payload, false, 512, JSON_THROW_ON_ERROR) : (object)[],
+            'input'=>json_decode($request->getContent()) ?? (object)[], 'at'=>now()->toIso8601String(),
+            'account'=>['email'=>$user->email, 'name'=>$user->workflow_name ?? $user->name, 'role'=>$user->role, 'status'=>$user->status],
+        ], JSON_THROW_ON_ERROR);
+        $result = Process::input($input)->run($command)->throw();
+        return json_decode($result->output(), false, 512, JSON_THROW_ON_ERROR);
     }
-    private function mergeForRole(array $old,array $new,$u):array {
-        if($u->role==='Admin')return $new; if(in_array($u->role,['Marketing','Executive'],true))return $old;
-        if($u->role==='KAM'){foreach(['quotes','tasks','warehouse']as$k)$old[$k]=$new[$k];return $old;}
-        if($u->role==='Sales'){$own=array_filter($new['requests'],fn($x)=>($x['sales']??'')===$u->name);$old['requests']=array_values(array_merge(array_filter($old['requests'],fn($x)=>($x['sales']??'')!==$u->name),$own));}
-        elseif($u->role==='LS')$old['requests']=$new['requests']; elseif(in_array($u->role,['Head KAM','FA'],true))$old['quotes']=$new['quotes']; elseif($u->role==='OPT'){$old['warehouse']=$new['warehouse'];$old['quotes']=$new['quotes'];}
-        $old['tasks']=$new['tasks']; return $old;
+
+    public function diagnostics(): JsonResponse
+    {
+        $row = DB::table('app_state')->where('id', 1)->first();
+        $state = json_decode($row->payload ?? '{}', true);
+        $ids = ['REQ-261030-001', 'REQ-261029-001'];
+        $backups = DB::select("select b.revision, b.created_at, r->>'id' as \"requestId\", r->>'status' as status
+            from app_state_backups b cross join lateral jsonb_array_elements(b.payload->'requests') r
+            where r->>'id' in (?, ?) order by b.revision desc limit 20", $ids);
+        return response()->json([
+            'revision'=>$row->revision ?? 0, 'updatedAt'=>$row->updated_at ?? null,
+            'requests'=>array_map(fn ($r) => array_intersect_key($r, array_flip(['id','status','deletedAt'])) + ['items'=>count($r['items'] ?? [])], $state['requests'] ?? []),
+            'tasks'=>array_map(fn ($t) => array_intersect_key($t, array_flip(['id','role','type','requestId','ref'])), $state['tasks'] ?? []),
+            'backups'=>$backups,
+            'audit'=>DB::table('audit_records')->whereIn('ref',$ids)->orderByDesc('id')->limit(20)->get(['ref','action','details','actor_role','created_at']),
+        ])->header('Cache-Control','private, no-store');
     }
-    private function recordChanges(array $a,array $b,Request $r):void { foreach(self::COLLECTIONS as$k)if(json_encode($a[$k])!==json_encode($b[$k]))DB::table('audit_records')->insert(['ref'=>$k,'entity_type'=>$k,'action'=>'Updated','details'=>'Collection updated','actor'=>$r->user()->name,'actor_role'=>$r->user()->role,'created_at'=>now()]); }
 }

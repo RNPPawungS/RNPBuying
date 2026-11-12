@@ -2,7 +2,7 @@
   "name": "rnp-buying-workspace-laravel",
   "private": true,
   "type": "module",
-  "scripts": {"dev": "vite", "build": "vite build", "typecheck": "tsc --noEmit"},
+  "scripts": {"dev": "vite", "build": "vite build && node scripts/build-workspace-rules.mjs", "typecheck": "tsc --noEmit"},
   "dependencies": {"@vitejs/plugin-react": "latest", "vite": "latest", "typescript": "latest", "react": "^19.2.0", "react-dom": "^19.2.0", "laravel-vite-plugin": "latest"},
   "devDependencies": {"@types/react": "latest", "@types/react-dom": "latest"}
 }

@@ -1,5 +1,6 @@
 <?php
 return [
+    'bootstrap_admin_email' => env('BOOTSTRAP_ADMIN_EMAIL'),
     'google' => [
         'client_id' => env('GOOGLE_CLIENT_ID'),
         'client_secret' => env('GOOGLE_CLIENT_SECRET'),

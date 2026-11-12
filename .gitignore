@@ -45,3 +45,5 @@ docker-compose.yml
 *.sql.gz
 docker-compose.yml
 /bootstrap/cache/*.php
+
+/bootstrap/workspace/

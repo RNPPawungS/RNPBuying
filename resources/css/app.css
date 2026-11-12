@@ -1,3 +1,5 @@
+
+
 .shipment-queue { margin-bottom: 24px; }
 .shipment-heading h3 { margin: 0 0 6px; font-size: 17px; }
 .shipment-heading p { margin: 0 0 16px; color: var(--muted); font-size: 13px; }
@@ -6,6 +8,10 @@
 .shipment-pagination { display: flex; align-items: center; justify-content: flex-end; gap: 12px; padding: 16px; font-size: 13px; }
 .shipment-pagination button:disabled { opacity: .45; cursor: default; }
 .shipment-queue .task-new { display: inline-block; margin-top: 6px; }
+.user-list td:last-child .row-action + .row-action { margin-left: 12px; }
+.task-new { white-space: nowrap; }
+.archive-files summary { color: var(--brand); cursor: pointer; font-weight: 700; }
+.archive-files > div { display: grid; gap: 5px; min-width: 180px; max-height: 220px; overflow: auto; padding-top: 8px; }
 
 :root {
   --ink: #211d1e;
@@ -304,8 +310,8 @@ button { cursor: pointer; }
 .quote-sheet { margin: 18px auto; width: min(900px,calc(100% - 36px)); min-height: 700px; padding: 35px 38px; color: #241f20; background: #fff; box-shadow: 0 12px 36px rgba(46,26,30,.08); }
 .quote-header { padding: 4px 0 22px; border-bottom: 4px solid var(--brand); display: flex; align-items: center; justify-content: space-between; gap: 24px; }
 .quote-brand { display: flex; align-items: center; gap: 14px; }
-.quote-logo-frame { width: 126px; height: 58px; display: grid; place-items: center; flex: 0 0 auto; }
-.quote-logo-frame img { width: 118px; height: 52px; object-fit: contain; }
+.quote-logo-frame { width: 126px; height: auto; overflow: visible; display: block; flex: 0 0 auto; }
+.quote-logo-frame img { display: block; width: 100%; height: auto; max-width: 100%; object-fit: contain; }
 .quote-company-copy { padding-left: 14px; border-left: 1px solid #e7d9db; display: grid; gap: 5px; }
 .quote-company-copy strong { color: var(--brand); font-size: 12px; letter-spacing: .08em; }
 .quote-company-copy span { color: #6e6264; font-size: 7px; font-weight: 800; letter-spacing: .13em; }
@@ -332,6 +338,7 @@ button { cursor: pointer; }
 .quote-lines td:first-child strong, .quote-lines td:first-child small { display: block; }
 .quote-lines td:first-child small { margin: 4px 0 0 18px; color: var(--muted); font-size: 7.5px; }
 .quote-table-scroll { overflow-x: auto; }
+.quote-closing { display: contents; }
 .quote-summary { margin-top: 24px; display: grid; grid-template-columns: minmax(0,1fr) 300px; gap: 35px; }
 .quote-summary > div:first-child strong { color: var(--brand); font-size: 9px; text-transform: uppercase; }
 .quote-summary > div:first-child p { margin: 7px 0; color: #665e60; font-size: 8.5px; }
@@ -348,6 +355,13 @@ button { cursor: pointer; }
 .document-link, .task-download { color: var(--brand); font-size: 8px; font-weight: 800; text-decoration: none; }
 .archive-note { margin-top: 4px; color: var(--muted); display: block; }
 .archive-download { display: inline-block; max-width: 210px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: middle; }
+.supplier-document-list { margin-top: 10px; display: grid; gap: 8px; }
+.supplier-document-row { padding: 10px 12px; border: 1px solid #eadbdd; border-radius: 10px; background: #fff; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.supplier-document-info { min-width: 0; display: grid; gap: 4px; }
+.supplier-document-name { max-width: 360px; color: var(--brand); font-size: 10px; font-weight: 800; overflow-wrap: anywhere; text-decoration: underline; }
+.supplier-document-info small { color: var(--muted); font-size: 9px; }
+.supplier-document-actions { flex: 0 0 auto; display: flex; gap: 7px; }
+.supplier-document-actions .outline-button { min-height: 34px; padding: 0 11px; font-size: 10px; }
 .task-download { margin: 10px 0; padding: 9px 10px; border: 1px solid #ead2d5; border-radius: 9px; background: #fff8f8; display: block; }
 .export-buttons { display: flex; gap: 8px; }
 .report-table, .raw-table { min-width: 1700px; }
@@ -397,6 +411,18 @@ button { cursor: pointer; }
 .priority { padding: 4px 7px; border-radius: 999px; color: var(--blue); background: var(--blue-soft); }
 .priority.urgent { color: var(--brand); background: var(--brand-soft); }
 .task-card h3 { margin: 14px 0 7px; font-size: 14px; line-height: 1.45; }
+.parcel-receiving { margin: 12px 0; padding: 12px; border: 1px solid #f0e6e7; border-radius: 12px; background: #fffafa; }
+.parcel-receiving-head { display: flex; flex-direction: column; gap: 4px; margin-bottom: 8px; }
+.parcel-receiving-head strong { color: #453b3d; font-size: 10px; }
+.parcel-receiving-head > span { color: var(--muted); font-size: 9px; }
+.parcel-receiving-list { display: grid; gap: 5px; }
+.parcel-receiving-row { display: grid; grid-template-columns: 16px minmax(0,1fr) auto; align-items: center; gap: 7px; min-height: 32px; padding: 5px 7px; border: 1px solid #f0e6e7; border-radius: 8px; background: #fff; cursor: pointer; }
+.parcel-receiving-row input { width: 14px; height: 14px; accent-color: var(--brand); }
+.parcel-receiving-row.received { background: #f7faf8; }
+.parcel-tracking-number { color: #4b4143; font-size: 9px; font-weight: 700; overflow-wrap: anywhere; }
+.parcel-receiving-status { color: var(--muted); font-size: 8px; font-weight: 700; white-space: nowrap; }
+.parcel-receiving-status.received { color: var(--green); }
+.parcel-accept-button { width: 100%; margin-top: 9px; }
 .task-ref { color: var(--brand); font-size: 10px; font-weight: 700; }
 .task-meta { margin: 14px 0; padding: 11px 0; border-block: 1px solid #f0ebec; display: grid; grid-template-columns: repeat(2,1fr); color: var(--muted); font-size: 9.5px; }
 .task-meta strong { display: inline-block; margin-top: 4px; color: #4e4648; font-size: 10.5px; }
@@ -410,6 +436,11 @@ button { cursor: pointer; }
 .aging-cell { min-width: 125px; }
 .aging-cell > span { color: var(--muted); font-size: 8px; }
 .aging-cell > span strong { color: #3f3839; font-size: 10px; }
+.tracking-list { display: grid; gap: 4px; min-width: 125px; }
+.tracking-list span { color: #4b4143; font-size: 9px; font-weight: 700; overflow-wrap: anywhere; }
+.tracking-list span small { display: block; margin-top: 2px; color: var(--muted); font-size: 8px; font-weight: 600; }
+.tracking-list span small.received { color: var(--green); }
+.tracking-empty { color: var(--muted); font-size: 9px; }
 .aging-track { height: 6px; margin-top: 7px; border-radius: 999px; background: #eee9e9; overflow: hidden; }
 .aging-track i { display: block; height: 100%; border-radius: inherit; background: var(--green); }
 .aging-track i.warning { background: #d38a38; }
@@ -443,6 +474,7 @@ button { cursor: pointer; }
 .toast span { width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; color: #fff; background: var(--green); font-weight: 900; }
 
 .order-center-layout { display:grid; grid-template-columns:280px minmax(0,1fr); gap:18px; align-items:start; }
+.prequote-orders { margin-bottom:16px; }
 .order-list-panel,.order-detail-panel { background:#fff; border:1px solid var(--line); border-radius:18px; box-shadow:0 10px 30px rgba(53,33,36,.05); }
 .order-list-panel { padding:12px; position:sticky; top:92px; max-height:calc(100vh - 120px); overflow:auto; }
 .order-list-panel > input { width:100%; min-height:42px; border:1px solid var(--line); border-radius:11px; padding:0 12px; margin-bottom:8px; font:inherit; }
@@ -451,8 +483,20 @@ button { cursor: pointer; }
 .order-list-panel button span,.order-list-panel button small { color:var(--muted); }
 .order-detail-panel { padding:22px; min-width:0; }
 .order-detail-head { display:flex; justify-content:space-between; align-items:flex-start; gap:20px; padding-bottom:18px; border-bottom:1px solid var(--line); }
+.order-header-actions { display:flex; align-items:center; gap:10px; flex-wrap:wrap; justify-content:flex-end; }
+.danger-action { color:var(--red) !important; border-color:#edc9cd !important; }
+.danger-action:hover { background:#fff2f3 !important; }
+.order-cancelled-banner { margin:16px 0 0; padding:13px 15px; border:1px solid #f0c7cb; border-radius:12px; background:#fff5f5; display:flex; flex-direction:column; gap:4px; color:#7f1b23; }
+.order-cancelled-banner span,.order-cancelled-banner small { color:#765c5e; }
 .order-detail-head h2 { margin:2px 0 4px; font-size:28px; }
 .order-detail-head p { margin:0; color:var(--muted); }
+.lost-reason-list { display:grid; gap:15px; padding:4px 0; }
+.lost-reason-row { display:grid; gap:7px; }
+.lost-reason-label { display:flex; justify-content:space-between; gap:12px; align-items:baseline; }
+.lost-reason-label strong { font-size:12px; }
+.lost-reason-label span { color:var(--muted); font-size:11px; white-space:nowrap; }
+.lost-reason-track { height:9px; border-radius:999px; background:#f1e8e9; overflow:hidden; }
+.lost-reason-track i { display:block; height:100%; min-width:2px; border-radius:inherit; background:var(--brand); }
 .order-stage-track { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:0; padding:24px 0; overflow-x:auto; }
 .order-stage-track > div { min-width:112px; position:relative; display:flex; gap:8px; align-items:center; color:var(--muted); }
 .order-stage-track > div:not(:last-child)::after { content:""; position:absolute; left:36px; right:4px; top:15px; height:2px; background:var(--line); z-index:0; }
@@ -480,12 +524,6 @@ button { cursor: pointer; }
 .audit-row span { display:flex; flex-direction:column; }
 .audit-row small { color:var(--muted); }
 
-@media print {
-  body * { visibility: hidden !important; }
-  #quote-print-area, #quote-print-area * { visibility: visible !important; }
-  #quote-print-area { position: absolute; inset: 0; width: 100%; min-height: 100%; padding: 24px 28px; }
-  .no-print { display: none !important; }
-}
 
 @media (max-width:1180px) {
   .kpi-grid { grid-template-columns: repeat(3,minmax(0,1fr)); }
@@ -550,11 +588,14 @@ button { cursor: pointer; }
   .mini-stats, .aging-summary { grid-template-columns: 1fr; }
   .modal-backdrop { padding: 10px; }
   .modal { max-height: calc(100vh - 20px); border-radius: 17px; }
+  .supplier-document-row { align-items: flex-start; flex-direction: column; }
+  .supplier-document-actions { width: 100%; }
+  .supplier-document-actions .outline-button { flex: 1; }
   .quote-sheet { width: calc(100% - 16px); margin: 8px auto; padding: 22px 18px; }
   .quote-header { align-items: flex-start; flex-direction: column; }
   .quote-brand { width: 100%; }
-  .quote-logo-frame { width: 104px; height: 48px; }
-  .quote-logo-frame img { width: 98px; height: 44px; }
+  .quote-logo-frame { width: 104px; height: auto; }
+  .quote-logo-frame img { width: 100%; height: auto; }
   .quote-document-title { width: 100%; text-align: left; }
   .quote-header h2 { font-size: 19px; }
   .quote-meta { grid-template-columns: 1fr; }
@@ -569,3 +610,142 @@ button { cursor: pointer; }
   .order-summary-grid article { border-right:0; border-bottom:1px solid var(--line); }
   .order-summary-grid article:last-child { border-bottom:0; }
 }
+
+/* Print the existing sheet in normal document flow. Fixed modal ancestors
+   repeat on printed pages; scroll containers and viewport heights clip content.
+   Remove unrelated branches from layout, rather than leaving invisible pages. */
+@media print {
+  @page rnp-quotation {
+    size: A4 portrait;
+    margin: 26mm 12mm 18mm;
+    @top-left {
+      content: "";
+      width: 34mm;
+      background-image: url("/rnp-express-official-logo.png");
+      background-size: contain;
+      background-repeat: no-repeat;
+      background-position: left center;
+      print-color-adjust: exact;
+      -webkit-print-color-adjust: exact;
+    }
+    @top-center {
+      content: "QUOTATION";
+      font: bold 14pt Arial, sans-serif;
+      color: #a6192e;
+      vertical-align: middle;
+      text-align: center;
+    }
+    @top-right {
+      font: 8pt Arial, sans-serif;
+      color: #241f20;
+      vertical-align: middle;
+      text-align: right;
+      white-space: nowrap;
+    }
+    @bottom-center {
+      content: "Page " counter(page) " of " counter(pages);
+      font: 9pt Arial, sans-serif;
+      color: #665e60;
+      vertical-align: middle;
+      text-align: center;
+    }
+  }
+
+  body:has(#quote-print-area) *:not(:has(#quote-print-area)):not(#quote-print-area):not(#quote-print-area *) {
+    display: none !important;
+  }
+  html:has(#quote-print-area),
+  body:has(#quote-print-area),
+  body:has(#quote-print-area) *:has(#quote-print-area) {
+    display: block !important;
+    position: static !important;
+    inset: auto !important;
+    width: auto !important;
+    min-width: 0 !important;
+    max-width: none !important;
+    height: auto !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    overflow: visible !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+    background: white !important;
+    box-shadow: none !important;
+    transform: none !important;
+    filter: none !important;
+    backdrop-filter: none !important;
+    contain: none !important;
+  }
+  #quote-print-area {
+    page: rnp-quotation;
+    position: static !important;
+    inset: auto !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    max-width: none !important;
+    height: auto !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    overflow: visible !important;
+    box-shadow: none !important;
+    break-inside: auto;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+  #quote-print-area .quote-table-scroll { overflow: visible; }
+  #quote-print-area .quote-lines { min-width: 0; table-layout: fixed; }
+  #quote-print-area .quote-lines th:first-child { width: 34%; }
+  #quote-print-area .quote-lines th,
+  #quote-print-area .quote-lines td { overflow-wrap: anywhere; }
+  /* Column labels may repeat; quotation line items and totals must not. */
+  #quote-print-area thead { display: table-header-group; }
+  #quote-print-area tbody { display: table-row-group; }
+  #quote-print-area tr { break-inside: avoid; page-break-inside: avoid; }
+  /* The page margin repeats document metadata; the body keeps its official logo. */
+  #quote-print-area .quote-document-title { display: none; }
+  #quote-print-area .quote-closing {
+    display: block;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+  #quote-print-area .quote-header {
+    flex-direction: row;
+    align-items: center;
+    break-inside: avoid;
+  }
+  #quote-print-area .quote-document-title { width: auto; text-align: right; }
+  #quote-print-area .quote-meta {
+    grid-template-columns: 1.25fr 1fr .8fr;
+    break-inside: avoid;
+  }
+  #quote-print-area .quote-date { grid-column: auto; }
+  #quote-print-area .quote-summary {
+    grid-template-columns: minmax(0,1fr) 300px;
+    break-inside: auto;
+  }
+  #quote-print-area .quote-summary > div,
+  #quote-print-area .quote-summary p { break-inside: avoid; }
+  #quote-print-area .quote-people {
+    grid-template-columns: repeat(2,1fr);
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+  #quote-print-area p { orphans: 3; widows: 3; }
+  .no-print { display: none !important; }
+}
+
+/* Keep the complete supplied PNG, including its transparent padding. The
+   image's natural aspect ratio determines height; no frame clips the artwork. */
+.quote-logo-frame img.quote-official-logo {
+  height: auto;
+  max-height: none;
+  object-fit: contain;
+}
+
+.review-product .product-image-view-button { display: inline-flex; align-items: center; justify-content: center; justify-self: start; min-height: 32px; padding: 5px 12px; border: 1px solid var(--line); border-radius: 7px; background: white; color: var(--brand); font-size: 11px; font-weight: 600; text-decoration: none; }
+.review-product .product-image-view-button:hover { border-color: var(--brand); background: #fff5f5; }
+.review-product a:focus-visible { outline: 2px solid var(--brand); outline-offset: 3px; }
