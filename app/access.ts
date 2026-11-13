@@ -28,10 +28,10 @@ export async function ensureUsersTable() {
   )`).run();
 }
 
-export async function requireWorkspaceAccess(allowedRoles?: readonly AccessRole[]) {
+export async function requireWorkspaceAccess(allowedRoles?: readonly AccessRole[], { initialize = true } = {}) {
   const user = await getChatGPTUser();
   if (!user) return { error: Response.json({ error:"Sign in required" }, {status:401}) } as const;
-  await ensureUsersTable();
+  if (initialize) await ensureUsersTable();
   const account = await env.DB.prepare("SELECT email, COALESCE(workflow_name, name) as name, role, status FROM users WHERE lower(email) = lower(?)").bind(user.email).first<{email:string; name:string; role:AccessRole; status:string}>();
   if (!account || account.status !== "Active") return { error: Response.json({ error:"Your RNP account is not active. Ask an Admin to add your email." }, {status:403}) } as const;
   if (allowedRoles && !allowedRoles.includes(account.role)) return { error: Response.json({ error:"You do not have permission for this action." }, {status:403}) } as const;
