@@ -1,0 +1,41 @@
+{
+  "version": "7",
+  "dialect": "sqlite",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "6",
+      "when": 1787431235421,
+      "tag": "0000_groovy_mimic",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "6",
+      "when": 1787432203582,
+      "tag": "0001_sharp_dragon_man",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1787440107307,
+      "tag": "0002_majestic_groot",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "6",
+      "when": 1787516080022,
+      "tag": "0003_overconfident_owl",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "6",
+      "when": 1791273495514,
+      "tag": "0004_brainy_nova",
+      "breakpoints": true
+    }
+  ]
+}
