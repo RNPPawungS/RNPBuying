@@ -47,3 +47,6 @@ docker-compose.yml
 /bootstrap/cache/*.php
 
 /bootstrap/workspace/
+
+/.phpunit.result.cache
+/storage/framework/testing
