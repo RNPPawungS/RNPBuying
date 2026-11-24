@@ -4,7 +4,7 @@ import { ORDER_CLOSURE_REASONS, isLostOrder, lostReasonCounts, normalizeLostReas
 
 test('general order closure reasons include Other', () => {
   assert.equal(ORDER_CLOSURE_REASONS.includes('Other'), true);
-  assert.equal(ORDER_CLOSURE_REASONS.length, 10);
+  assert.ok(ORDER_CLOSURE_REASONS.includes("Test Order"));
 });
 
 test('lost reason chart counts only lost orders and calculates share of all lost orders', () => {

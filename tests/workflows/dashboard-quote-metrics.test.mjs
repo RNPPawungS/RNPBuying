@@ -21,3 +21,12 @@ test('payment implies confirmation and is excluded from forecast',()=>{
  assert.equal(dashboardOpenForecast(q('Q')),true);
  for(const extra of [{status:'Cancelled'},{status:'Closed - Lost'},{fulfilmentStatus:'Order Cancelled'},{customerPaymentOutcome:'Paid'}]) assert.equal(dashboardOpenForecast(q('Q',extra)),false);
 });
+test('accepted value switches when the next revision is sent and excludes the whole test family',async()=>{
+ const {acceptedValue}=await import('../../resources/js/dashboard-quote-metrics.ts');
+ const base=q('Q',{status:'Customer Accepted',value:9000});
+ const revised=q('Q-R1',{revisionOf:'Q',value:10000});
+ for(const status of ['Draft','Pending Head KAM','Approved'])assert.equal(acceptedValue([base,{...revised,status}]),9000);
+ assert.equal(acceptedValue([base,{...revised,status:'Sent to Customer'}]),0);
+ assert.equal(acceptedValue([base,{...revised,status:'Customer Accepted'}]),10000);
+ assert.equal(acceptedValue([base,{...revised,status:'Cancelled',orderClosureReason:'Test Order'}]),0);
+});

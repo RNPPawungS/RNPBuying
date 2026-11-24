@@ -1,3 +1,5 @@
+import { requestStages, dashboardPaymentVerified } from "../js/dashboard-quote-metrics";
+import { quotationCategoryValue } from "../js/quotation-pricing";
 import { appendCustomerRequest } from "../js/request-intake";
 import { discountError, quotationPricing, quotedCurrencyTotal } from "../js/quotation-pricing";
 import type { QuoteItem } from "../js/modules";
@@ -31,10 +33,15 @@ function visiblePayload(payload: AppPayload, account: Account): AppPayload {
   if (account.role !== "Admin") payload = activeRequestData(payload);
   if (["Admin", "Marketing", "Executive", "KAM"].includes(account.role)) return payload;
   const ownTasks = payload.tasks.filter((task) => task.role === account.role);
-  if (account.role === "Sales") return { ...EMPTY_DATA, requests: payload.requests.filter((item) => item.sales === account.name), tasks: ownTasks };
-  if (account.role === "LS") return { ...EMPTY_DATA, requests: payload.requests, tasks: ownTasks };
+  const withStages = (requests: Entity[]) => requests.map((r) => ({...r, currentStages: requestStages(payload.quotes.filter((q) => q.requestId === r.id) as unknown as QuoteItem[])}));
+  if (account.role === "Sales") return { ...EMPTY_DATA, requests: withStages(payload.requests.filter((item) => item.sales === account.name)), tasks: ownTasks };
+  if (account.role === "LS") return { ...EMPTY_DATA, requests: withStages(payload.requests), tasks: ownTasks };
   if (account.role === "Head KAM") return { ...EMPTY_DATA, requests: payload.requests, quotes: payload.quotes, tasks: ownTasks };
-  if (account.role === "FA") return { ...EMPTY_DATA, quotes: payload.quotes, tasks: ownTasks };
+  if (account.role === "FA") {
+    const linked = new Set(payload.quotes.map((q) => q.requestId));
+    const requests = payload.requests.filter((r) => linked.has(r.id)).map(({id,customer,customerId,phone,email,source,destination,status,createdISO}) => ({id,customer,customerId,phone,email,source,destination,status,createdISO,items:[]}));
+    return { ...EMPTY_DATA, requests, quotes: payload.quotes, tasks: ownTasks };
+  }
   if (account.role === "OPT") return { ...EMPTY_DATA, quotes: payload.quotes, warehouse: payload.warehouse, tasks: ownTasks };
   return businessPayload(EMPTY_DATA);
 }
@@ -87,12 +94,12 @@ function mergeForRole(previous: AppPayload, incoming: AppPayload, account: Accou
   const actionRefs = new Set<string>();
   if (role === "Sales") {
     const ownPrevious = previous.requests.filter((item) => item.sales === account.name);
-    const ownIncoming = incoming.requests.filter((item) => item.sales === account.name);
+    const ownIncoming = incoming.requests.filter((item) => item.sales === account.name).map(({currentStages, ...request}) => request);
     differentIds(ownPrevious, ownIncoming).forEach((id) => actionRefs.add(id));
     result.requests = [...previous.requests.filter((item) => item.sales !== account.name), ...ownIncoming];
   } else if (role === "LS") {
     differentIds(previous.requests, incoming.requests).forEach((id) => actionRefs.add(id));
-    result.requests = incoming.requests;
+    result.requests = incoming.requests.map(({currentStages, ...request}) => request);
   } else if (role === "Head KAM" || role === "FA") {
     differentIds(previous.quotes, incoming.quotes).forEach((id) => actionRefs.add(id));
     result.quotes = incoming.quotes;
@@ -121,6 +128,13 @@ function changes(before: Entity[], after: Entity[]) {
     const old = previous.get(id);
     if (!old) result.push({ref:id, action:"Created", details:item.status ?? item.fulfilmentStatus ?? "New record"});
     else if (JSON.stringify(old) !== JSON.stringify(item)) {
+      if (old.orderClosureReason !== item.orderClosureReason || old.orderClosureDetails !== item.orderClosureDetails) {
+        if (old.status === item.status && (old.status === "Cancelled" || old.status?.startsWith("Closed -") || ["Order Cancelled","Order Closed"].includes(String(old.fulfilmentStatus)))) {
+          const describe = (record: Entity) => [record.orderClosureReason ?? record.customerNonPaymentReason ?? "Unspecified", record.orderClosureDetails].filter(Boolean).join(" · ");
+          result.push({ref:id, action:"Cancellation edited", details:`${describe(old)} → ${describe(item)}`});
+          continue;
+        }
+      }
       const from = old.status ?? old.fulfilmentStatus ?? "Updated";
       const to = item.status ?? item.fulfilmentStatus ?? "Updated";
       result.push({ref:id, action:from === to ? "Updated" : "Status changed", details:from === to ? "Record details updated" : `${from} → ${to}`});
@@ -158,7 +172,12 @@ function update(previous:AppPayload,inputPayload:AppPayload,account:Account) {
       }
       validateGeneratedInvoice(saved,entity as unknown as QuoteItem,account.role);
     } catch(error) {throw new RuleError(400, (error as Error).message);}
-    if (quote.invoiceCurrency !== undefined && ["invoiceEnteredAmount","invoiceCurrency","invoiceAmount","invoiceExchangeRate"].some(key => JSON.stringify(old?.[key]) !== JSON.stringify(entity[key]))) {
+    const oldDocument = (old as unknown as QuoteItem | undefined)?.generatedInvoice;
+    const document = quote.generatedInvoice;
+    const editedDocument = oldDocument && document && JSON.stringify(oldDocument) !== JSON.stringify(document) && ["FA","Admin"].includes(account.role)
+      && quote.invoiceAmount === document.quote.value && quote.invoiceEnteredAmount === document.quote.quotedValue && quote.invoiceExchangeRate === document.quote.exchangeRate && quote.invoiceCurrency === document.quote.currency;
+    if (editedDocument && quote.invoiceNumber !== old?.invoiceNumber && payload.quotes.some((other) => other.id !== quote.id && String(other.invoiceNumber ?? "").toLowerCase() === quote.invoiceNumber?.toLowerCase())) throw new RuleError(400, "Invoice number already exists.");
+    if (!editedDocument && quote.invoiceCurrency !== undefined && ["invoiceEnteredAmount","invoiceCurrency","invoiceAmount","invoiceExchangeRate"].some(key => JSON.stringify(old?.[key]) !== JSON.stringify(entity[key]))) {
       try {
         const savedQuote = (old ?? entity) as unknown as QuoteItem;
         const normalized = invoiceFields(savedQuote, quote.invoiceEnteredAmount, quote.invoiceCurrency, ["THB", savedQuote.currency ?? "THB"]);
@@ -179,6 +198,17 @@ function update(previous:AppPayload,inputPayload:AppPayload,account:Account) {
     entity.value = pricing.total;
     entity.quotedValue = quotedCurrencyTotal(pricing.total, currency, rate);
     entity.intl = pricing.categories["International Shipping"] ?? 0;
+  }
+  // Freeze the sales figures at payment verification so later invoice edits do not move the dashboard.
+  for (const entity of payload.quotes) {
+    const q = entity as unknown as QuoteItem;
+    const old = previous.quotes.find((row) => row.id === q.id) as unknown as QuoteItem | undefined;
+    if (old?.verifiedSales) { entity.verifiedSales = old.verifiedSales; continue; }
+    delete entity.verifiedSales;
+    if (!dashboardPaymentVerified(q) || (old && JSON.stringify(old) === JSON.stringify(entity))) continue;
+    const atVerification = old && dashboardPaymentVerified(old) ? old : q;
+    const doc = atVerification.generatedInvoice?.quote ?? atVerification;
+    entity.verifiedSales = {total: atVerification.invoiceAmount ?? doc.value, goods: quotationCategoryValue(doc, ["Goods"]), domestic: quotationCategoryValue(doc, ["Domestic Shipping"]), international: quotationCategoryValue(doc, ["International Shipping"])};
   }
   return payload;
 }

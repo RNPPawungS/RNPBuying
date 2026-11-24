@@ -2,6 +2,7 @@
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\BackupController;
 use App\Http\Controllers\DataController;
+use App\Http\Controllers\ExportController;
 use App\Http\Controllers\FileController;
 use App\Http\Controllers\ShipmentController;
 use App\Http\Controllers\UserController;
@@ -24,4 +25,5 @@ Route::middleware(['auth','active.user'])->group(function(){
     Route::get('/api/users',[UserController::class,'index']); Route::post('/api/users',[UserController::class,'store']); Route::delete('/api/users',[UserController::class,'destroy']);
     Route::post('/api/files',[FileController::class,'store']); Route::get('/api/files',[FileController::class,'download'])->name('files.download');
     Route::get('/api/backups',[BackupController::class,'index']);
+    Route::get('/api/export',[ExportController::class,'download'])->middleware('role:Admin');
 });

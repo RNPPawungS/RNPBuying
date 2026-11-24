@@ -13,5 +13,7 @@ class ShipmentTest extends TestCase {
         $this->actingAs($u)->postJson('/api/warehouse/W1/ship')->assertOk()->assertJson(['ok'=>true,'revision'=>2]);
         $this->actingAs($u)->postJson('/api/warehouse/W1/ship')->assertOk()->assertJson(['ok'=>true,'alreadyShipped'=>true,'revision'=>2]);
         $this->assertDatabaseHas('audit_records',['ref'=>'W1','action'=>'Status changed']);
+        $saved=json_decode(DB::table('app_state')->value('payload'),true);
+        $this->assertMatchesRegularExpression('/^\d{4}-\d{2}-\d{2}$/',$saved['warehouse'][0]['shippedAt']);
     }
 }

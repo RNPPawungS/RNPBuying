@@ -37,3 +37,23 @@ export function dashboardCustomerConfirmed(quote: QuoteItem) {
 export function dashboardOpenForecast(quote: QuoteItem) {
   return quote.status !== "Cancelled" && !quote.status.startsWith("Closed -") && quote.fulfilmentStatus !== "Order Cancelled" && quote.customerPaymentOutcome !== "Paid" && !dashboardPaymentVerified(quote);
 }
+
+export function productionQuotes(quotes:QuoteItem[]) {
+  const family=(q:QuoteItem)=>(q.revisionOf || q.id).replace(/(?:-R\d+)+$/,"");
+  const tests=new Set(quotes.filter(q=>q.orderClosureReason==="Test Order").map(family));
+  return quotes.filter(q=>!tests.has(family(q)));
+}
+
+export function acceptedValue(quotes:QuoteItem[]) {
+  const issued=productionQuotes(quotes).filter(q=>!["Draft","Pending Head KAM","Approved"].includes(q.status));
+  return uniqueDashboardQuotes(issued).reduce((sum,{quote})=>sum+(quote.status==="Customer Accepted"?quote.value:0),0);
+}
+
+export function requestStages(quotes:QuoteItem[]) {
+  const families=new Map<string,QuoteItem>();
+  for(const q of [...quotes].sort((a,b)=>Number(a.id.match(/-R(\d+)$/)?.[1]??0)-Number(b.id.match(/-R(\d+)$/)?.[1]??0))) {
+    const family=(q.revisionOf||q.id).replace(/(?:-R\d+)+$/,"");
+    if(q.status!=="Draft" || !families.has(family)) families.set(family,q);
+  }
+  return [...families.values()].map(q=>({id:q.id,stage:q.status==="Sent to Customer"?"Awaiting Customer Confirmation":q.fulfilmentStatus==="Invoice Sent"?"Awaiting Payment":q.generatedInvoice && !q.generatedInvoice.approvedAt && q.status==="Customer Accepted" && !dashboardPaymentVerified(q)?"Awaiting Invoice Approval":q.fulfilmentStatus && q.fulfilmentStatus!=="Not started"?q.fulfilmentStatus:q.status}));
+}

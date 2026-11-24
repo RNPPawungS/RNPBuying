@@ -749,3 +749,5 @@ button { cursor: pointer; }
 .review-product .product-image-view-button { display: inline-flex; align-items: center; justify-content: center; justify-self: start; min-height: 32px; padding: 5px 12px; border: 1px solid var(--line); border-radius: 7px; background: white; color: var(--brand); font-size: 11px; font-weight: 600; text-decoration: none; }
 .review-product .product-image-view-button:hover { border-color: var(--brand); background: #fff5f5; }
 .review-product a:focus-visible { outline: 2px solid var(--brand); outline-offset: 3px; }
+
+.kpi-card.accent {background:#ffe2e5;border:2px solid #bd2031}.kpi-card.accent .kpi-value {color:#9b1423}

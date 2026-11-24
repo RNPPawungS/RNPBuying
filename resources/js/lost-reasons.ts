@@ -8,6 +8,7 @@ export const ORDER_CLOSURE_REASONS = [
   "Payment not completed",
   "Duplicate or incorrect order",
   "Operational issue",
+  "Test Order",
   "Other",
 ] as const;
 

@@ -13,3 +13,16 @@ test('FA approval creates only KAM sending; KAM sent creates payment; retries do
 test('permissions, approval order and immutable invoice snapshot enforced',()=>{const d=fixture();assert.throws(()=>advanceInvoice(d,d.tasks[0],'KAM','KAM',at));const send=invoiceTask(d.quotes[0],'send_invoice',2);assert.throws(()=>advanceInvoice({...d,tasks:[send]},send,'KAM','KAM',at));const next=structuredClone(d.quotes[0]);next.generatedInvoice.quote.value=1;assert.throws(()=>validateGeneratedInvoice(d.quotes[0],next,'Admin'),/immutable/);const approved=advanceInvoice(d,d.tasks[0],'FA','FA',at).quotes[0];assert.throws(()=>validateGeneratedInvoice(d.quotes[0],approved,'KAM'),/Only FA/);});
 test('legacy invoices retained without regeneration or altered THB reconciliation',()=>{for(const extra of [{invoiceNumber:'OLD1',invoiceAmount:3150},{invoiceFileKey:'old/file',invoiceAmount:3150},{invoiceFile:'old.pdf'}]){const q={...quote(),...extra};assert.equal(generateInvoice(q,customer,at),q);}const thb=generateInvoice({...quote(),currency:'THB',exchangeRate:1},customer,at);assert.equal(thb.invoiceEnteredAmount,3150);assert.equal(thb.invoiceCurrency,'THB');});
 test('invoice document and print header title separated; archive retains quote and historical files; manual upload absent on generated approval',()=>{const s=readFileSync('resources/js/modules.tsx','utf8');assert.match(s,/documentTitle = receipt \? "RECEIPT" : invoice \? "INVOICE" : "QUOTATION"/);assert.match(s,/!invoice \? <p>Tax ID/);assert.match(s,/Quotation PDF/);assert.match(s,/Invoice PDF/);assert.match(s,/invoicePreview.*QuotePreview/);assert.match(s,/generatedInvoice.customer/);const css=quotationPrintPageRule('INV1','INVOICE');assert.ok(css.includes('top-center'));assert.ok(!css.includes('QUOTATION'));assert.match(s,/advanceInvoice\(current,task,role/);assert.match(s,/invoiceEnteredAmount:details.invoiceEnteredAmount/);});
+test('FA and Admin can revise an issued invoice while retaining its workflow history and the accepted quotation',()=>{
+  const old=fixture().quotes[0];
+  Object.assign(old.generatedInvoice,{approvedAt:at,approvedBy:'Finance',sentAt:at,sentBy:'KAM'});
+  const doc=structuredClone(old.generatedInvoice);
+  doc.billing={customerId:'B',phone:'123',email:'',source:'',destination:'Singapore',address:'Billing address',taxId:''};
+  const lines=[{...doc.quote.lines[0],unitPrice:700}];
+  doc.quote={...doc.quote,lines,value:350,quotedValue:10,intl:0,updatedISO:'2026-11-24',validTo:'30 Nov',kam:'Finance',customer:'New billing name'};
+  const revised={...old,generatedInvoice:doc,invoiceEnteredAmount:10,invoiceAmount:350};
+  for(const role of ['FA','Admin']) assert.doesNotThrow(()=>validateGeneratedInvoice(old,revised,role));
+  assert.throws(()=>validateGeneratedInvoice(old,revised,'KAM'));
+  assert.throws(()=>validateGeneratedInvoice(old,{...revised,invoiceAmount:5},'FA'));
+  assert.equal(old.value,3150);
+});

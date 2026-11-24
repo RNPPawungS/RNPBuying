@@ -4,7 +4,7 @@ import { submitCustomerRequest } from "./request-intake";
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import OperationsModule, { EMPTY_DATA, FREE_STORAGE_DAYS, withPendingLSReviewTasks, type AppData, type RequestItem, type UserRole } from "./modules";
-import { uniqueDashboardQuotes, dashboardPaymentVerified, dashboardCustomerConfirmed, dashboardOpenForecast } from "./dashboard-quote-metrics";
+import { productionQuotes, uniqueDashboardQuotes, dashboardPaymentVerified, dashboardCustomerConfirmed, dashboardOpenForecast } from "./dashboard-quote-metrics";
 import { quotationCategoryValue } from "./quotation-pricing";
 import { taskQueueCount } from "./shipment-queue";
 import { activeRequestData } from "./request-archive";
@@ -14,7 +14,6 @@ import { isLostOrder, lostReasonCounts } from "./lost-reasons";
 
 type NavId = "archivedRequests" | "dashboard" | "orders" | "requests" | "quotations" | "tasks" | "warehouse" | "documents" | "reports" | "rawData" | "users" | "prices" | "exchangeRates";
 
-const channelColors = ["#b51f2a", "#c64a53", "#d46f76", "#df9298", "#e9b1b5", "#f1cdd0", "#f7e5e7"];
 const money = (value: number) => new Intl.NumberFormat("en-US", { style: "currency", currency: "THB", maximumFractionDigits: 0 }).format(value);
 
 function daysInStorage(arrivedISO: string) {
@@ -48,31 +47,30 @@ function Icon({ name }: { name: string }) {
   return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{paths[name] ?? paths.dashboard}</svg>;
 }
 
-function Dashboard({ data, onNavigate }: { data: AppData; onNavigate: (target: NavId) => void }) {
+function Dashboard({ data:raw, onNavigate }: { data: AppData; onNavigate: (target: NavId) => void }) {
+  const quotes=productionQuotes(raw.quotes);
+  const realRequests=new Set(quotes.map(q=>q.requestId));
+  const anyOrder=new Set(raw.quotes.map(q=>q.requestId));
+  const realOrders=new Set(quotes.map(q=>q.id));
+  const data={...raw,quotes,requests:raw.requests.filter(r=>r.closureReason!=="Test Order" && (!anyOrder.has(r.id)||realRequests.has(r.id))),warehouse:raw.warehouse.filter(w=>!w.quoteId || realOrders.has(w.quoteId))};
   const [range, setRange] = useState("all");
   const [country, setCountry] = useState("all");
-  const now = new Date();
-  const [salesMonth, setSalesMonth] = useState(`${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2,"0")}`);
-  const countries = useMemo(() => Array.from(new Set([...data.requests.map((item) => item.destination), ...data.warehouse.map((item) => item.destination)])).sort(), [data]);
-  const inRange = (iso: string) => {
-    if (range === "all") return true;
-    const date = new Date(`${iso}T00:00:00`);
-    if (range === "30") return Date.now() - date.getTime() <= 30 * 86400000;
-    const now = new Date();
-    return date.getMonth() === now.getMonth() && date.getFullYear() === now.getFullYear();
-  };
+  const today=new Date().toLocaleDateString("sv-SE",{timeZone:"Asia/Bangkok"});
+  const [start,setStart]=useState(today), [end,setEnd]=useState(today);
+  const countries=[...new Set(data.requests.map(r=>r.destination).filter(Boolean))].sort();
+  const inRange=(iso:string)=> range==="all" || Boolean(iso && (range==="custom"?iso.slice(0,10)>=start && iso.slice(0,10)<=end : iso.startsWith(start.slice(0,range==="year"?4:range==="month"?7:10))));
   const requests = data.requests.filter((item) => inRange(item.createdISO) && (country === "all" || item.destination === country));
-  const requestIds = new Set(requests.map((item) => item.id));
-  const quotes = data.quotes.filter((item) => inRange(item.updatedISO) && (country === "all" || requestIds.has(item.requestId)));
   const requestDestinations = new Map(data.requests.map((item) => [item.id, item.destination]));
   const lostOrders = data.quotes.filter((item) => isLostOrder(item) && inRange(item.orderClosedAt?.slice(0,10) || item.updatedISO) && (country === "all" || requestDestinations.get(item.requestId) === country));
   const lostPreQuotationRequests = data.requests.filter((item) => item.status === "Cancelled" && !item.deletedAt && !data.quotes.some((quote) => quote.requestId === item.id) && inRange(item.closedAt?.slice(0,10) || item.createdISO) && (country === "all" || item.destination === country));
-  const warehouse = data.warehouse.filter((item) => country === "all" || item.destination === country);
-  const recognized = quotes.filter((item) => item.paymentStatus === "Verified" || ["Payment Verified","Ready to Order","Awaiting Warehouse Receipt","Partially Received","In Warehouse","Shipped"].includes(item.fulfilmentStatus ?? ""));
+  const warehouse = data.warehouse.filter(item=>inRange(item.arrivedISO) && (country==="all" || item.destination===country));
+  const saleDate=(q:typeof quotes[number])=>q.faVerifiedAt?.slice(0,10) || q.paymentDate || q.updatedISO;
+  const paid=uniqueDashboardQuotes(quotes.filter(dashboardPaymentVerified)).map(x=>x.quote).filter(q=>inRange(saleDate(q)) && (country==="all" || requestDestinations.get(q.requestId)===country));
+  const totalSales=paid.reduce((sum,q)=>sum+(q.verifiedSales?.total??q.invoiceAmount??q.generatedInvoice?.quote.value??q.value),0);
   const categoryValue = (list: typeof quotes, categories: string[]) => list.reduce((sum, quote) => sum + quotationCategoryValue(quote, categories), 0);
-  const goodsActual = categoryValue(recognized, ["Goods"]);
-  const domesticActual = categoryValue(recognized, ["Domestic Shipping"]);
-  const internationalActual = categoryValue(recognized, ["International Shipping"]);
+  const goodsActual = paid.reduce((sum,q)=>sum+(q.verifiedSales?.goods??quotationCategoryValue(q.generatedInvoice?.quote??q,["Goods"])),0);
+  const domesticActual = paid.reduce((sum,q)=>sum+(q.verifiedSales?.domestic??quotationCategoryValue(q.generatedInvoice?.quote??q,["Domestic Shipping"])),0);
+  const internationalActual = paid.reduce((sum,q)=>sum+(q.verifiedSales?.international??quotationCategoryValue(q.generatedInvoice?.quote??q,["International Shipping"])),0);
   const quotationStage = uniqueDashboardQuotes(data.quotes)
     .filter(({ quote, issuedISO }) => inRange(issuedISO) && (country === "all" || requestDestinations.get(quote.requestId) === country))
     .map(({ quote }) => quote);
@@ -86,6 +84,7 @@ function Dashboard({ data, onNavigate }: { data: AppData; onNavigate: (target: N
   const lostReasons = lostReasonCounts([...lostOrders,...lostPreQuotationRequests]);
   const kpis = [
     { label: "Unique Customers", value: String(new Set(requests.map((item) => (item.customerId || item.customer).toLowerCase())).size), foot: "Counted by Customer ID", icon: "users", target: "requests" as NavId },
+    { label:"Total Sales",value:money(totalSales),foot:"Verified invoice total · all charges",icon:"chart",target:"quotations" as NavId },
     { label: "International Shipping Sales", value: money(internationalActual), foot: "Primary recognized sales value", icon: "globe", target: "quotations" as NavId, accent: true },
     { label: "Goods Purchased Value", value: money(goodsActual), foot: "Pass-through goods cost · not sales", icon: "box", target: "quotations" as NavId },
     { label: "Domestic Shipping", value: money(domesticActual), foot: "Shown separately from international sales", icon: "box", target: "quotations" as NavId },
@@ -98,42 +97,43 @@ function Dashboard({ data, onNavigate }: { data: AppData; onNavigate: (target: N
     { name: "Customer Confirmed", value: confirmedStage.length, conversion:confirmedConversion, detail:"from Quotation" },
     { name: "Payment Verified", value: paymentStage.length, conversion:paymentConversion, detail:"from Confirmation" },
   ];
-  const channels = Array.from(new Set(requests.map((item) => item.source))).map((name, index) => {
-    const count = requests.filter((item) => item.source === name).length;
-    return { name, pct: requests.length ? count / requests.length * 100 : 0, color: channelColors[index % channelColors.length] };
-  });
-  const countryRequestIds = new Set(data.requests.filter((item) => country === "all" || item.destination === country).map((item) => item.id));
-  const monthAccepted = data.quotes.filter((quote) => {
-    const saleDate = quote.faVerifiedAt?.slice(0,10) || quote.customerConfirmedAt?.slice(0,10) || quote.updatedISO;
-    return (quote.paymentStatus === "Verified" || ["Payment Verified","Ready to Order","Awaiting Warehouse Receipt","Partially Received","In Warehouse","Shipped"].includes(quote.fulfilmentStatus ?? "")) && saleDate.startsWith(salesMonth) && (country === "all" || countryRequestIds.has(quote.requestId));
-  });
-  const [salesYear, salesMonthNumber] = salesMonth.split("-").map(Number);
-  const daysInSalesMonth = new Date(salesYear, salesMonthNumber, 0).getDate();
-  const dailySales = Array.from({length:daysInSalesMonth}, (_, index) => {
-    const day = index + 1;
-    const date = `${salesMonth}-${String(day).padStart(2,"0")}`;
-    const dayQuotes = monthAccepted.filter((quote) => (quote.faVerifiedAt?.slice(0,10) || quote.customerConfirmedAt?.slice(0,10) || quote.updatedISO) === date);
-    return {day, date, value:categoryValue(dayQuotes, ["International Shipping"])};
-  });
+  const aliases:Record<string,string>={whatsapp:"WhatsApp",whatapps:"WhatsApp",wechat:"WeChat",facebook:"Facebook","line oa":"LINE OA",tiktok:"TikTok"};
+  const palette: Record<string, string> = {
+    Facebook: "#B71F30",
+    WhatsApp: "#444047",
+    "LINE OA": "#E7919C",
+    WeChat: "#B9B3B5",
+    TikTok: "#702238",
+    Website: "#CB5869",
+    Referral: "#8C747C",
+    "Walk-in": "#E8C7CD",
+  };
+  const counts=new Map<string,number>();
+  for(const r of requests){const name=aliases[r.source?.trim().toLowerCase()]||r.source?.trim()||"Other";counts.set(name,(counts.get(name)??0)+1);}
+  let offset=0;
+  const channels=[...counts].map(([name,count])=>{const pct=count/requests.length*100,color=palette[name]??"#777277";const from=offset;offset+=pct;return {name,count,pct,color,segment:`${color} ${from}% ${offset}%`};});
+  const totals=new Map<string,number>();
+  for(const q of paid){const day=saleDate(q).slice(0,10);totals.set(day,(totals.get(day)??0)+(q.verifiedSales?.international??quotationCategoryValue(q.generatedInvoice?.quote??q,["International Shipping"])));}
+  const dailySales=[...totals].sort(([a],[b])=>a.localeCompare(b)).map(([date,value])=>({date,day:date.slice(5),value}));
   const monthlyInternationalSales = dailySales.reduce((sum, item) => sum + item.value, 0);
   const maxRevenue = Math.max(1, ...dailySales.map((item) => item.value));
 
   return <>
     <div className="section-toolbar">
       <div><p className="eyebrow">Business overview</p><h2>Buying Service Overview</h2><p>Customer, quotation, forecast and warehouse performance from shared workspace data.</p></div>
-      <div className="filter-row"><button className="primary-button" onClick={() => onNavigate("requests")}>Open Workflow</button><label className="filter-button"><Icon name="calendar"/><select aria-label="Date range" value={range} onChange={(event) => setRange(event.target.value)}><option value="all">All time</option><option value="30">Last 30 days</option><option value="month">This month</option></select></label><label className="filter-button"><Icon name="filter"/><select aria-label="Country" value={country} onChange={(event) => setCountry(event.target.value)}><option value="all">All countries</option>{countries.map((item) => <option key={item}>{item}</option>)}</select></label></div>
+      <div className="filter-row"><label className="filter-button"><Icon name="calendar"/><select aria-label="Date range" value={range} onChange={e=>setRange(e.target.value)}>{[["all","All time"],["day","Day"],["month","Month"],["year","Year"],["custom","Date range"]].map(([v,l])=><option key={v} value={v}>{l}</option>)}</select></label>{range!=="all" && <input aria-label="Period start" type={range==="month"?"month":range==="year"?"number":"date"} value={start.slice(0,range==="year"?4:range==="month"?7:10)} onChange={e=>setStart(e.target.value+(range==="year"?"-01-01":range==="month"?"-01":""))}/>} {range==="custom" && <input aria-label="Period end" type="date" min={start} value={end} onChange={e=>setEnd(e.target.value)}/>}<label className="filter-button"><Icon name="filter"/><select aria-label="Country" value={country} onChange={(event) => setCountry(event.target.value)}><option value="all">All countries</option>{countries.map((item) => <option key={item}>{item}</option>)}</select></label></div>
     </div>
     <div className="demo-strip"><strong>Operation flow:</strong><span>Request</span><i>→</i><span>LS Item Review</span><i>→</i><span>Quotation & Approval</span><i>→</i><span>Customer Confirmation</span><i>→</i><span>Invoice & Payment</span><i>→</i><span>Warehouse & Ship</span></div>
     <section className="kpi-grid" aria-label="Executive KPIs">{kpis.map((kpi) => <button className={`kpi-card${kpi.accent ? " accent" : ""}`} key={kpi.label} onClick={() => onNavigate(kpi.target)}><div className="kpi-head"><span className="kpi-label">{kpi.label}</span><span className="kpi-icon"><Icon name={kpi.icon}/></span></div><div className="kpi-value">{kpi.value}</div><div className="kpi-foot">{kpi.foot}</div></button>)}</section>
     <section className="dashboard-grid">
       <div className="stack">
-        <article className="panel"><div className="panel-head"><div><h3 className="panel-title">International Shipping Sales</h3><p className="panel-subtitle">{money(monthlyInternationalSales)} · Daily recognized sales for the selected month</p></div><label className="month-picker"><span>Month</span><input type="month" value={salesMonth} onChange={(event) => setSalesMonth(event.target.value)}/></label></div>{monthlyInternationalSales > 0 ? <div className="daily-chart-scroll"><div className="bar-chart daily-bar-chart">{dailySales.map((item) => <div className="bar-column" key={item.date} title={`${item.date} · ${money(item.value)}`}><strong>{item.value ? money(item.value) : ""}</strong><i className={item.value ? "" : "zero"} style={{height:item.value ? `${Math.max(8, item.value / maxRevenue * 100)}%` : "3px"}}/><span>{item.day}</span></div>)}</div></div> : <div className="empty-panel">No accepted international shipping sales in this month.</div>}</article>
+        <article className="panel"><div className="panel-head"><div><h3 className="panel-title">International Shipping Sales</h3><p className="panel-subtitle">{money(monthlyInternationalSales)} · Daily recognized sales for the selected period</p></div></div>{monthlyInternationalSales > 0 ? <div className="daily-chart-scroll"><div className="bar-chart daily-bar-chart">{dailySales.map((item) => <div className="bar-column" key={item.date} title={`${item.date} · ${money(item.value)}`}><strong>{item.value ? money(item.value) : ""}</strong><i className={item.value ? "" : "zero"} style={{height:item.value ? `${Math.max(8, item.value / maxRevenue * 100)}%` : "3px"}}/><span>{item.day}</span></div>)}</div></div> : <div className="empty-panel">No accepted international shipping sales in this period.</div>}</article>
         <article className="panel"><div className="panel-head"><div><h3 className="panel-title">Quotation Conversion Funnel</h3><p className="panel-subtitle">Unique quotation families · latest non-Draft revision · filtered by first issue date and country</p></div><button className="mini-link" onClick={() => onNavigate("quotations")}>View quotations</button></div><div className="conversion-funnel">{funnel.map((item, index) => <div className={`funnel-stage stage-${index + 1}`} key={item.name}><span><strong>{item.name}</strong><small>{item.detail}</small></span><b>{item.value}<small> quotations</small></b><em>{item.conversion.toFixed(1)}%</em></div>)}</div><div className="overall-conversion"><span>Overall Conversion</span><strong>{overallConversion.toFixed(1)}%</strong><small>{paymentStage.length} of {quotationStage.length} unique quotations reached Payment Verified</small></div></article>
         <article className="panel"><div className="panel-head"><div><h3 className="panel-title">Lost Order Reasons</h3><p className="panel-subtitle">{lostReasons.total} lost / cancelled orders · percentage of all lost orders within the selected filters</p></div></div>{lostReasons.total ? <div className="lost-reason-list">{lostReasons.reasons.map((item) => <div className="lost-reason-row" key={item.reason}><div className="lost-reason-label"><strong>{item.reason}</strong><span>{item.count} orders · {item.percentage.toFixed(1)}%</span></div><div className="lost-reason-track"><i style={{width:`${item.percentage}%`}}/></div></div>)}</div> : <div className="empty-panel">No lost orders in this date range.</div>}</article>
       </div>
       <div className="stack">
         <article className="panel"><div className="panel-head"><div><h3 className="panel-title">Storage Risk</h3><p className="panel-subtitle">Goods approaching the {FREE_STORAGE_DAYS}-day free storage limit</p></div><button className="mini-link" onClick={() => onNavigate("warehouse")}>View warehouse</button></div>{risks.length ? <div className="risk-list">{risks.slice(0,4).map((item) => <div className="risk-item" key={item.id}><span className={`day-badge${item.days >= FREE_STORAGE_DAYS ? " critical" : ""}`}>{item.days}D</span><span className="risk-copy"><strong>{item.item}</strong><span>{item.id} · {item.destination}</span></span><span className="risk-status">{item.days > FREE_STORAGE_DAYS ? "CHARGE APPLIES" : item.days === FREE_STORAGE_DAYS ? "LAST FREE DAY" : `${FREE_STORAGE_DAYS - item.days} DAYS LEFT`}</span></div>)}</div> : <div className="empty-panel">No at-risk warehouse items.</div>}</article>
-        <article className="panel"><div className="panel-head"><div><h3 className="panel-title">Customer Source</h3><p className="panel-subtitle">Request volume by acquisition channel</p></div></div>{requests.length ? <div className="channel-grid"><div className="donut solid-donut"><span><strong>{requests.length}</strong><small>customers</small></span></div><div className="channel-list">{channels.map((item) => <div className="channel-row" key={item.name}><i className="channel-swatch" style={{background:item.color}}/><span>{item.name}</span><strong>{item.pct.toFixed(0)}%</strong></div>)}</div></div> : <div className="empty-panel">No customer data yet.</div>}</article>
+        <article className="panel"><div className="panel-head"><div><h3 className="panel-title">Customer Source</h3><p className="panel-subtitle">Request volume by acquisition channel</p></div></div>{requests.length ? <div className="channel-grid"><div className="donut solid-donut" style={{background:`conic-gradient(${channels.map(c=>c.segment).join(",")})`}}><span><strong>{requests.length}</strong><small>requests</small></span></div><div className="channel-list">{channels.map((item) => <div className="channel-row" key={item.name}><i className="channel-swatch" style={{background:item.color}}/><span>{item.name}</span><strong>{item.count} · {item.pct.toFixed(0)}%</strong></div>)}</div></div> : <div className="empty-panel">No customer data yet.</div>}</article>
       </div>
     </section>
   </>;
@@ -387,13 +387,11 @@ export default function WorkspaceApp({ authenticatedUser }: { authenticatedUser:
     { id: "requests", label: "Customer Requests", count: pendingRequestCount, roles:["Admin","Sales","LS","KAM","Head KAM"] },
     { id: "quotations", label: "Quotations", count: pendingQuoteCount, roles:["Admin","KAM","Head KAM","FA"] },
     { id: "warehouse", label: "Warehouse Aging", count: data.warehouse.filter((item) => item.status !== "Shipped").length, roles:["Admin","KAM","OPT"] },
-    { id: "orders", label: "Order Management", roles:["Admin","Marketing","KAM"] },
+    { id: "orders", label: "Order Management", roles:["Admin","Marketing","KAM","FA"] },
     { id: "documents", label: "Document Archive", roles:["Admin","KAM","FA"] },
-    { id: "reports", label: "FA Reconciliation", roles:["Admin","FA"] },
     { id: "rawData", label: "Raw Data", roles:["Admin","FA"] },
     { id: "archivedRequests", label: "Archived Requests", roles:["Admin"] },
     { id: "users", label: "User Management", roles:["Admin"] },
-    { id: "prices", label: "Price Master", roles:["Admin"] },
     { id: "exchangeRates", label: "Exchange Rate Master", roles:["Admin"] },
   ];
   const navItems = allNavItems.filter((item) => role && (!item.roles || item.roles.includes(role)));
