@@ -3,7 +3,7 @@
 import DataExport from "./data-export";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { quotationPricing, discountError, lineTotal, quotedCurrencyTotal, reconciliationDifference, reconciliationMatches, type OrderDiscountType } from "./quotation-pricing";
-import { shipmentGroups, shipmentKey, taskQueueCount } from "./shipment-queue";
+import { shipmentGroups, shipmentKey } from "./shipment-queue";
 import { customerPhoneError } from "./customer-phone";
 import { activeRequestData, canArchiveRequest } from "./request-archive";
 import { generateInvoice, invoiceTask, advanceInvoice, type GeneratedInvoice } from "./generated-invoice";
@@ -651,21 +651,25 @@ function QuotationsView({ quotes, canCreate, onNew, onPreview }: { quotes: Quote
   </>;
 }
 
+export function taskCenterQueue(tasks: TaskItem[], quotes: QuoteItem[], role: UserRole) {
+  const allRoles = ["Admin","Marketing","KAM","Executive"].includes(role);
+  return tasks.filter(task => {
+    if ((!allRoles && task.role !== role) || task.type === "warehouse_ship") return false;
+    if (!["approve_quote","send_quote","confirm_customer"].includes(task.type ?? "")) return true;
+    const quote = quotes.find(item => item.id === (task.quoteId ?? task.ref));
+    return !quote || isLatestQuoteRevision(quote, quotes);
+  });
+}
+
 function TasksView({ tasks, quotes, warehouse, role, onAction, onOpenShipment, onReturnSupplierDocuments, onEditTracking, onReceiveTracking }: { tasks: TaskItem[]; quotes: QuoteItem[]; warehouse: WarehouseItem[]; role: UserRole; onAction: (task: TaskItem) => void; onOpenShipment: (key: string) => void; onReturnSupplierDocuments: (task: TaskItem) => void; onEditTracking: (item: WarehouseItem) => void; onReceiveTracking: (task: TaskItem, item: WarehouseItem, numbers: string[]) => void }) {
   const canSeeAll = ["Admin","Marketing","KAM","Executive"].includes(role);
   const [filter, setFilter] = useState(canSeeAll ? "All" : role);
   const [selectedPackages, setSelectedPackages] = useState<Record<string, string[]>>({});
   const roles = canSeeAll ? ["All", "LS", "Head KAM", "FA", "KAM", "OPT"] : [role];
-  const currentQuoteTasks = tasks.filter((task) => {
-    if (!["approve_quote", "send_quote", "confirm_customer"].includes(task.type ?? "")) return true;
-    const linkedQuote = quotes.find((item) => item.id === (task.quoteId ?? task.ref));
-    return !linkedQuote || isLatestQuoteRevision(linkedQuote, quotes);
-  });
-  const permitted = canSeeAll ? currentQuoteTasks : currentQuoteTasks.filter((task) => task.role === role);
-  const visible = (filter === "All" ? permitted : permitted.filter((task) => task.role === filter)).filter((task) => task.type !== "warehouse_ship");
-  const showShipments = (canSeeAll || role === "OPT") && (filter === "All" || filter === "OPT");
+  const permitted = taskCenterQueue(tasks, quotes, role);
+  const visible = filter === "All" ? permitted : permitted.filter((task) => task.role === filter);
   return <><ModuleHeader eyebrow="Role-based queue" title="Task Center" description={canSeeAll ? "Open the related record to perform each department's work. Tasks close only after the required action is saved." : "Open the related record to perform your department's work. Tasks cannot be closed from this list."}/>
-    <div className="task-tabs">{roles.map((roleName) => <button className={filter === roleName ? "active" : ""} onClick={() => setFilter(roleName)} key={roleName}>{roleName}<span>{taskQueueCount(roleName === "All" ? permitted : permitted.filter((task) => task.role === roleName), warehouse, roleName === "All" || roleName === "OPT")}</span></button>)}</div>
+    <div className="task-tabs">{roles.map((roleName) => <button className={filter === roleName ? "active" : ""} onClick={() => setFilter(roleName)} key={roleName}>{roleName}<span>{(roleName === "All" ? permitted : permitted.filter((task) => task.role === roleName)).length}</span></button>)}</div>
     {visible.length ? <div className="task-grid">{visible.map((task) => {
       const quote = quotes.find((item) => item.id === (task.quoteId ?? task.ref));
       const canAct = role === "Admin" || task.role === role;

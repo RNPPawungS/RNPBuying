@@ -82,14 +82,33 @@ function differentIds(before: Entity[], after: Entity[]) {
 function mergeTaskActions(previous: Entity[], incoming: Entity[], role: AccessRole, actionRefs: Set<string>) {
   const allowed = (task: Entity) => task.role === role || [task.ref, task.quoteId, task.requestId, task.warehouseId]
     .some((value) => value != null && actionRefs.has(String(value)));
-  return [...previous.filter((task) => !allowed(task)), ...incoming.filter(allowed)];
+  return [...previous.filter((task) => task.role !== role && !incoming.some(row => row.id === task.id && allowed(row))), ...incoming.filter(allowed)];
 }
 
 function mergeForRole(previous: AppPayload, incoming: AppPayload, account: Account): AppPayload {
   const role = account.role;
   if (role === "Admin") return {...previous,...incoming};
-  if (["Marketing", "Executive"].includes(role)) return previous;
-  if (role === "KAM") return { ...previous, quotes: incoming.quotes, tasks: incoming.tasks, warehouse: incoming.warehouse };
+  if (role === "Executive") return previous;
+  if (role === "Marketing" || role === "KAM") {
+    const closedRequests = new Set<unknown>();
+    const requests = previous.requests.map(old => {
+      const row = incoming.requests.find(item => item.id === old.id);
+      if (!row || old.deletedAt || old.status === "Cancelled" || row.status !== "Cancelled" || !row.closureReason || previous.quotes.some(q => q.requestId === old.id)) return old;
+      closedRequests.add(old.id);
+      return {...old,status:"Cancelled",closureReason:row.closureReason,closureDetails:row.closureDetails,closedAt:row.closedAt,closedBy:account.name};
+    });
+    if (role === "KAM") return {...previous,requests,quotes:incoming.quotes,tasks:incoming.tasks,warehouse:incoming.warehouse};
+    const closedQuotes = new Set<unknown>();
+    const quotes = previous.quotes.map(old => {
+      const row = incoming.quotes.find(item => item.id === old.id);
+      if (!row || old.status === "Cancelled" || row.status !== "Cancelled" || !row.orderClosureReason) return old;
+      closedQuotes.add(old.id);
+      return {...old,status:"Cancelled",fulfilmentStatus:"Order Cancelled",orderClosureReason:row.orderClosureReason,orderClosureDetails:row.orderClosureDetails,orderClosedAt:row.orderClosedAt,orderClosedBy:account.name,updated:row.updated,updatedISO:row.updatedISO,reconciliationStatus:old.paymentStatus === "Verified" ? old.reconciliationStatus : "Closed - Cancelled"};
+    });
+    for (const q of quotes) if (closedQuotes.has(q.id) && q.requestId && !quotes.some(other => other.requestId === q.requestId && other.status !== "Cancelled" && !other.status?.startsWith("Closed -"))) closedRequests.add(q.requestId);
+    const tasks = previous.tasks.filter(t => !closedQuotes.has(t.quoteId) && !closedQuotes.has(t.ref) && !closedRequests.has(t.requestId) && !closedRequests.has(t.ref));
+    return {...previous,requests,quotes,tasks};
+  }
   const result = { ...previous };
   const actionRefs = new Set<string>();
   if (role === "Sales") {
@@ -226,7 +245,7 @@ type Operation = {
 };
 
 function projection(state: AppPayload, account: Account) {
-  return {...restorePendingReviewTasks(visiblePayload(state,account)),
+  return {...visiblePayload(restorePendingReviewTasks(state),account),
     reservedRequestIds:state.requests.map(row=>row.id)};
 }
 

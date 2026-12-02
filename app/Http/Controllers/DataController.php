@@ -11,6 +11,10 @@ class DataController extends Controller
 {
     public function show(Request $request): JsonResponse
     {
+        $since = $request->query('since');
+        if (is_string($since) && ctype_digit($since) && (string)DB::table('app_state')->where('id', 1)->value('revision') === $since) {
+            return response()->json(null, 204)->header('Cache-Control', 'private, no-store');
+        }
         return DB::transaction(function () use ($request) {
             $row = DB::table('app_state')->where('id', 1)->sharedLock()->first();
             $result = $this->evaluate($request, $row);

@@ -3,10 +3,9 @@ import { pendingRequestDrafts } from "./pending-request-drafts";
 import { submitCustomerRequest } from "./request-intake";
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import OperationsModule, { EMPTY_DATA, FREE_STORAGE_DAYS, withPendingLSReviewTasks, type AppData, type RequestItem, type UserRole } from "./modules";
+import OperationsModule, { EMPTY_DATA, FREE_STORAGE_DAYS, taskCenterQueue, withPendingLSReviewTasks, type AppData, type RequestItem, type UserRole } from "./modules";
 import { productionQuotes, uniqueDashboardQuotes, dashboardPaymentVerified, dashboardCustomerConfirmed, dashboardOpenForecast } from "./dashboard-quote-metrics";
 import { quotationCategoryValue } from "./quotation-pricing";
-import { taskQueueCount } from "./shipment-queue";
 import { activeRequestData } from "./request-archive";
 import { saveShipment } from "./save-shipment";
 import { createSharedRefresh } from "./shared-refresh";
@@ -331,7 +330,8 @@ export default function WorkspaceApp({ authenticatedUser }: { authenticatedUser:
         && Boolean(lastSavedRef.current) && JSON.stringify(dataRef.current) === lastSavedRef.current
         && !document.querySelector('.content form, [role="dialog"], [role="alertdialog"]'),
       read: async (signal) => {
-        const response = await fetch("/api/data", {method:"GET", cache:"no-store", signal});
+        const response = await fetch(`/api/data?since=${revisionRef.current}`, {method:"GET", cache:"no-store", signal});
+        if (response.status === 204) return {data:dataRef.current, revision:revisionRef.current};
         if (!response.ok) throw new Error("Shared refresh unavailable");
         const snapshot = await response.json() as {data:AppData; revision:number};
         if (!snapshot.data || !Array.isArray(snapshot.data.tasks)) throw new Error("Invalid shared snapshot");
@@ -349,7 +349,7 @@ export default function WorkspaceApp({ authenticatedUser }: { authenticatedUser:
       notify: () => setSharedUpdate(true),
     });
     const check = () => { void refresh.check(); };
-    const timer = window.setInterval(check, 15_000);
+    const timer = window.setInterval(check, 3_000);
     window.addEventListener("focus", check);
     document.addEventListener("visibilitychange", check);
     return () => {
@@ -370,9 +370,7 @@ export default function WorkspaceApp({ authenticatedUser }: { authenticatedUser:
   };
 
   const activeData = withPendingLSReviewTasks(activeRequestData(data));
-  const canSeeAllTasks = Boolean(role && ["Admin","Marketing","KAM","Executive"].includes(role));
-  const visibleTasks = role ? (canSeeAllTasks ? activeData.tasks : activeData.tasks.filter((task) => task.role === role)) : [];
-  const visibleTaskCount = taskQueueCount(visibleTasks, data.warehouse, canSeeAllTasks || role === "OPT");
+  const visibleTaskCount = role ? taskCenterQueue(activeData.tasks, activeData.quotes, role).length : 0;
   const pendingRequestCount = role === "LS"
     ? activeData.requests.filter((item) => item.status === "Pending LS Review").length
     : role === "Sales"
