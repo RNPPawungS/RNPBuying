@@ -36,7 +36,7 @@ body {
   margin: 0;
   background: var(--canvas);
   color: var(--ink);
-  font-family: Arial, "Noto Sans Thai", "Leelawadee UI", sans-serif;
+  font-family: Inter, "Noto Sans Thai", "Leelawadee UI", Arial, sans-serif;
 }
 button, input, select, textarea { font: inherit; }
 button { cursor: pointer; }
@@ -751,3 +751,56 @@ button { cursor: pointer; }
 .review-product a:focus-visible { outline: 2px solid var(--brand); outline-offset: 3px; }
 
 .kpi-card.accent {background:#ffe2e5;border:2px solid #bd2031}.kpi-card.accent .kpi-value {color:#9b1423}
+
+/* ------------------------------------------------------------------
+   Phase 1 readability layer (screen only).
+   Raises the smallest UI text to readable sizes without touching the
+   printed quotation / invoice / receipt, which keep their old font and
+   sizes. Remove this block to return to the previous look.
+   ------------------------------------------------------------------ */
+.quote-sheet { font-family: Arial, "Noto Sans Thai", "Leelawadee UI", sans-serif; }
+@media screen {
+  .page-heading p, .panel-subtitle, .table-title p { font-size: 13px; }
+  .eyebrow { font-size: 11px; }
+  .kpi-label, .kpi-foot { font-size: 12px; }
+  .mini-stats span { font-size: 12px; }
+  .segmented button, .task-tabs button { font-size: 12.5px; }
+  .task-tabs button span { font-size: 11.5px; }
+  .data-table th { font-size: 11.5px; }
+  .data-table td, .data-table td strong { font-size: 13px; }
+  .data-table td small { font-size: 11.5px; }
+  .status { font-size: 11px; }
+  .row-action, .mini-link { font-size: 12px; }
+  .modal-head p { font-size: 12.5px; }
+  .field > span { font-size: 12px; }
+  .field small, .product-image-field small, .line-editor-head p { font-size: 11.5px; line-height: 1.45; }
+  .form-error, .approval-note, .confirm-box p, .empty-state p, .access-screen p, .user-form > p { font-size: 12.5px; }
+  .detail-label { font-size: 10.5px !important; }
+  .detail-grid p, .review-box p, .internal-note p, .inline-empty, .download-lock { font-size: 12px; }
+  .product-card strong, .review-product strong, .internal-note strong, .review-box > div:first-child strong { font-size: 13px; }
+  .product-card p, .product-card a, .review-product a { font-size: 12px; }
+  .product-card small, .product-card > div:last-child span, .review-product small { font-size: 11px; }
+  .review-box textarea { font-size: 13px; }
+  .task-card-head, .task-stage { font-size: 11px; }
+  .task-new { font-size: 10px; }
+  .task-ref { font-size: 12px; }
+  .task-meta strong { font-size: 12.5px; }
+  .document-link, .task-download { font-size: 11px; }
+  .aging-summary span, .tracking-empty, .parcel-receiving-head > span { font-size: 11.5px; }
+  .aging-cell > span, .parcel-receiving-status, .tracking-list span small { font-size: 11px; }
+  .aging-cell > span strong, .parcel-receiving-head strong { font-size: 12.5px; }
+  .tracking-list span, .parcel-tracking-number { font-size: 12px; }
+  .supplier-document-name { font-size: 12px; }
+  .supplier-document-info small, .reconciliation-difference span { font-size: 11px; }
+  .upload-panel p, .validation-panel li { font-size: 12px; }
+  .upload-panel small { font-size: 11px; }
+  .version-list strong { font-size: 12px; }
+  .version-list p, .version-list span, .version-list small { font-size: 11px; }
+  .notification-popover > strong, .search-popover > strong { font-size: 12px; }
+  .search-popover > p, .search-popover button span { font-size: 11.5px; }
+  .notification-popover button span, .search-popover button small { font-size: 10.5px; }
+}
+.superseded-banner { margin: 0 22px 12px; padding: 12px 14px; border: 1px solid #f0d3a6; border-radius: 13px; background: #fff3df; color: #6b3d0c; display: flex; gap: 14px; align-items: center; justify-content: space-between; flex-wrap: wrap; }
+.superseded-banner > div { flex: 1 1 420px; }
+.superseded-banner strong { display: block; font-size: 14px; }
+.superseded-banner span { display: block; margin-top: 3px; color: #4a4446; font-size: 13px; line-height: 1.45; }
