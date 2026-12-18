@@ -804,3 +804,7 @@ button { cursor: pointer; }
 .superseded-banner > div { flex: 1 1 420px; }
 .superseded-banner strong { display: block; font-size: 14px; }
 .superseded-banner span { display: block; margin-top: 3px; color: #4a4446; font-size: 13px; line-height: 1.45; }
+.lang-switch { display: flex; padding: 3px; border: 1px solid var(--line); border-radius: 11px; background: #fff; }
+.lang-switch button { min-height: 32px; padding: 0 11px; border: 0; border-radius: 8px; color: #5f5759; background: transparent; font-size: 13px; font-weight: 700; }
+.lang-switch button.active { color: #fff; background: #211d1e; }
+html[lang="th"] .eyebrow, html[lang="th"] .nav-label, html[lang="th"] .brand-copy span, html[lang="th"] .task-stage, html[lang="th"] .kpi-label, html[lang="th"] .data-table th, html[lang="th"] .status, html[lang="th"] .detail-label { letter-spacing: 0; }
