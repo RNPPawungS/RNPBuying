@@ -577,7 +577,7 @@ function FullInvoiceEditor({invoice,request,onSave,onClose}:{invoice:GeneratedIn
   </form></Modal>;
 }
 
-function QuotePreview({ quote, request, role, onClose, onAction, onEdit, invoice, invoiceAction, receipt=false }: { invoice?:GeneratedInvoice; invoiceAction?:{label:string;run:()=>void}; receipt?:boolean; quote: QuoteItem; request?: RequestItem; role: UserRole; onClose: () => void; onAction: (id: string, action: string) => void; onEdit: (quote: QuoteItem) => void }) {
+function QuotePreview({ quote, quotes, onOpenQuote, request, role, onClose, onAction, onEdit, invoice, invoiceAction, receipt=false }: { invoice?:GeneratedInvoice; invoiceAction?:{label:string;run:()=>void}; receipt?:boolean; quote: QuoteItem; quotes?: QuoteItem[]; onOpenQuote?: (quote: QuoteItem) => void; request?: RequestItem; role: UserRole; onClose: () => void; onAction: (id: string, action: string) => void; onEdit: (quote: QuoteItem) => void }) {
   const billing=(invoice ?? (receipt ? quote.generatedInvoice : undefined))?.billing;
   const documentTitle = receipt ? "RECEIPT" : invoice ? "INVOICE" : "QUOTATION";
   const documentNumber = receipt ? `RNP-RC-${quote.id}` : invoice?.number ?? quote.id;
@@ -589,9 +589,13 @@ function QuotePreview({ quote, request, role, onClose, onAction, onEdit, invoice
   const canHeadKAM = ["Admin","Head KAM"].includes(role);
   const quoteExpiry = new Date(`${quote.updatedISO}T23:59:59`); quoteExpiry.setDate(quoteExpiry.getDate() + 15);
   const canReopen = canKAM && quote.status.startsWith("Closed -") && Date.now() <= quoteExpiry.getTime();
-  const action = quote.status === "Draft" && canKAM ? ["Submit for Approval", "submit"] : quote.status === "Pending Head KAM" && canHeadKAM ? ["Head KAM: Approve Quotation", "approve"] : quote.status === "Approved" && canKAM ? ["KAM: Mark as Sent to Customer", "send"] : quote.status === "Sent to Customer" && canKAM ? ["KAM: Record Customer Confirmed", "accept"] : canReopen ? ["KAM: Reopen Order", "reopen"] : null;
+  // Only the newest revision of a quotation may move forward. An older revision is read-only,
+  // so it can never be sent or recorded as customer-confirmed by mistake.
+  const latestRevision = (quotes ?? []).filter((item) => quoteRevisionFamily(item) === quoteRevisionFamily(quote)).reduce<QuoteItem | null>((best, item) => !best || quoteRevisionNumber(item) > quoteRevisionNumber(best) ? item : best, null);
+  const supersededBy = !receipt && !invoice && latestRevision && latestRevision.id !== quote.id ? latestRevision : null;
+  const action = supersededBy ? null : quote.status === "Draft" && canKAM ? ["Submit for Approval", "submit"] : quote.status === "Pending Head KAM" && canHeadKAM ? ["Head KAM: Approve Quotation", "approve"] : quote.status === "Approved" && canKAM ? ["KAM: Mark as Sent to Customer", "send"] : quote.status === "Sent to Customer" && canKAM ? ["KAM: Record Customer Confirmed", "accept"] : canReopen ? ["KAM: Reopen Order", "reopen"] : null;
   const canDownload = receipt || !["Draft", "Pending Head KAM"].includes(quote.status);
-  const editLabel = canKAM ? quote.status === "Draft" ? "Edit Quotation" : quote.status === "Pending Head KAM" ? "Withdraw & Edit" : ["Approved", "Sent to Customer"].includes(quote.status) ? "Create Revision" : null : null;
+  const editLabel = supersededBy ? null : canKAM ? quote.status === "Draft" ? "Edit Quotation" : quote.status === "Pending Head KAM" ? "Withdraw & Edit" : ["Approved", "Sent to Customer"].includes(quote.status) ? "Create Revision" : null : null;
   const printQuote = () => {
     const originalTitle = document.title;
     const restoreTitle = () => { document.title = originalTitle; window.removeEventListener("afterprint", restoreTitle); };
@@ -601,7 +605,8 @@ function QuotePreview({ quote, request, role, onClose, onAction, onEdit, invoice
     window.setTimeout(restoreTitle, 1200);
   };
   return <div className="modal-backdrop quote-backdrop"><section className="modal quote-preview-modal" role="dialog" aria-modal="true" aria-label={`Quotation ${quote.id}`}>
-    <header className="modal-head no-print"><div><h3>{receipt ? "Receipt Preview" : invoice ? "Invoice Preview" : "Quotation Preview"}</h3><p>{quote.id} · {quote.status}</p></div><button className="modal-close" onClick={onClose} aria-label="Close">×</button></header>
+    <header className="modal-head no-print"><div><h3>{receipt ? "Receipt Preview" : invoice ? "Invoice Preview" : "Quotation Preview"}</h3><p>{quote.id} · {quote.status}{supersededBy ? " · Old revision" : ""}</p></div><button className="modal-close" onClick={onClose} aria-label="Close">×</button></header>
+    {supersededBy ? <div className="superseded-banner no-print" role="status"><div><strong>Old revision · read only</strong><span>{quote.id} was replaced by {supersededBy.id}. Only the newest revision can be sent, confirmed or revised.</span></div>{onOpenQuote ? <button className="primary-button" type="button" onClick={() => onOpenQuote(supersededBy)}>Open {supersededBy.id}</button> : null}</div> : null}
     <div className="quote-preview-scroll"><div className="quote-sheet" id="quote-print-area">
       <style>{quotationPrintPageRule(documentNumber, documentTitle)}</style>
       <header className="quote-header"><div className="quote-brand"><div className="quote-logo-frame"><img className="quote-official-logo" src="/rnp-express-official-logo.png" alt="RNP Express" width={768} height={768}/></div><div className="quote-company-copy"><strong>RNP EXPRESS</strong><span>INTERNATIONAL SHIPPING</span><small>Connecting the World Through Happiness</small></div></div><div className="quote-document-title"><p>OFFICIAL DOCUMENT</p><h2>{documentTitle}</h2><span>{documentNumber}</span></div></header>
@@ -1455,6 +1460,11 @@ export default function OperationsModule({ active, data:storedData, setData, rol
   };
 
   const confirmQuoteAction = (id: string, action: string) => {
+    const target = data.quotes.find((item) => item.id === id);
+    if (target && ["submit", "approve", "send", "accept"].includes(action) && !isLatestQuoteRevision(target, data.quotes)) {
+      toast(`${id} is an old revision. Open the newest revision to continue.`);
+      return;
+    }
     if (action === "accept") {
       const quote = data.quotes.find((item) => item.id === id);
       if (quote) { setSelectedQuote(quote); setModal("customerConfirmation"); }
@@ -1705,7 +1715,7 @@ export default function OperationsModule({ active, data:storedData, setData, rol
       </form></Modal> : null}
     {modal === "invoicePreview" && selectedQuote?.generatedInvoice ? <QuotePreview quote={selectedQuote.generatedInvoice.quote} request={selectedQuote.generatedInvoice.customer ?? data.requests.find(r=>r.id===selectedQuote.requestId)} invoice={selectedQuote.generatedInvoice} role={role} onClose={()=>setModal(null)} onAction={()=>{}} onEdit={()=>{}} invoiceAction={selectedTask && (role==="Admin" || role===selectedTask.role) ? {label:selectedTask.type==="approve_invoice" ? "FA: Approve Invoice" : "KAM: Mark Invoice Sent",run:()=>askConfirmation({title:selectedTask.type==="approve_invoice" ? "Approve Generated Invoice" : "Confirm Invoice Sent",message:`Confirm ${selectedQuote.invoiceNumber}?`,confirmLabel:"Confirm",onConfirm:()=>runTask(selectedTask)})} : undefined}/> : null}
     {modal === "receiptPreview" && selectedQuote ? <QuotePreview quote={selectedQuote} request={data.requests.find((item) => item.id === selectedQuote.requestId)} role={role} receipt onClose={() => setModal(null)} onAction={confirmQuoteAction} onEdit={editQuotation}/> : null}
-    {modal === "quotePreview" && selectedQuote ? <QuotePreview quote={selectedQuote} request={data.requests.find((item) => item.id === selectedQuote.requestId)} role={role} onClose={() => setModal(null)} onAction={confirmQuoteAction} onEdit={editQuotation}/> : null}
+    {modal === "quotePreview" && selectedQuote ? <QuotePreview quote={selectedQuote} quotes={data.quotes} onOpenQuote={setSelectedQuote} request={data.requests.find((item) => item.id === selectedQuote.requestId)} role={role} onClose={() => setModal(null)} onAction={confirmQuoteAction} onEdit={editQuotation}/> : null}
     {modal === "requestDetail" && selectedRequest ? <RequestDetail request={selectedRequest} onArchive={canArchiveRequest(selectedRequest,{role,name:currentUserName}) ? () => askConfirmation({title:`Archive ${selectedRequest.id}`,message:`Delete / archive ${selectedRequest.id}? All request data and LS history will be retained. Admin can restore it. Linked requests cannot be archived.`,confirmLabel:"Archive Request",onConfirm:async () => {await onArchiveRequest(selectedRequest.id,"archive");setModal(null);toast(`${selectedRequest.id} archived.`);}}) : undefined} canEdit={["Admin","Sales"].includes(role)} canReview={["Admin","LS"].includes(role)} canRequestReReview={["Admin","Sales","LS"].includes(role)} onClose={() => setModal(null)} onEdit={() => setModal("requestEdit")} onReview={(items) => askConfirmation({title:"Save Item-level LS Review", message:`Save the shipping decision for all ${items.length} item(s) in ${selectedRequest.id}?`, confirmLabel:"Yes, save item decisions", onConfirm:() => saveRequestReview(items)})} onReReview={requestItemReReview}/> : null}
     {modal === "customerConfirmation" && selectedQuote ? <CustomerConfirmationModal quote={selectedQuote} onClose={() => setModal(null)} onSubmit={(details) => askConfirmation(details.outcome === "Confirmed" ? {title:"Confirm Customer Acceptance", message:`Record that ${selectedQuote.customer} confirmed ${selectedQuote.id} via ${details.channel}? Only the FA invoice-upload task will be created now.`, confirmLabel:"Yes, record confirmation", onConfirm:() => recordCustomerAcceptance(selectedQuote, details)} : {title:"Close Order Without Confirmation", message:`Close ${selectedQuote.id} because the customer did not confirm (${details.reason})? All open tasks for this order will be removed.`, confirmLabel:"Yes, close order", onConfirm:() => recordCustomerAcceptance(selectedQuote, details)})}/> : null}
     {modal === "taskFile" && selectedTask ? <TaskFileModal task={selectedTask} exchangeRates={data.exchangeRates} quote={data.quotes.find((quote) => quote.id === (selectedTask.quoteId ?? selectedTask.ref))} onClose={() => setModal(null)} onSubmit={(details) => askConfirmation(details.paymentOutcome === "Not Paid" ? {title:"Close Unpaid Order", message:`Close ${selectedTask.ref} as Not Paid because ${details.nonPaymentReason}? No further task will be created.`, confirmLabel:"Yes, close order", onConfirm:() => runTask(selectedTask, details)} : {title:selectedTask.type === "issue_invoice" ? "Confirm Invoice Upload" : "Confirm Customer Payment", message:`Save ${details.fileName} for ${selectedTask.ref} and move the workflow to the next stage?`, confirmLabel:"Yes, save and continue", onConfirm:() => runTask(selectedTask, details)})}/> : null}
